@@ -71,3 +71,37 @@ console.log("=== CONCLUSION ===");
 console.log("JSON.parse() is SAFE from prototype pollution.");
 console.log("It treats __proto__, constructor, etc. as regular string keys.");
 console.log("The JavaScript engine does NOT interpret them as special properties.");
+const { Agent } = require("@hyperbrowser/agent");
+const { HyperagentError } = require("../src/agent/error");
+
+describe("Agent Fleet Compliance - Payment Handling", () => {
+  it("should handle 402 payment error with retry/fallback", async () => {
+    const agent = new Agent();
+    
+    // Mock payment API response
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn(() => 
+      Promise.resolve({
+        ok: false,
+        status: 402,
+        json: () => Promise.resolve({ error: "Payment required" })
+      })
+    );
+
+    try {
+      await agent.buyPackage("agent_fleet_compliance");
+    } catch (error) {
+      expect(error).toBeInstanceOf(HyperagentError);
+      expect(error.message).toContain("Payment required");
+    }
+
+    // Verify retry logic
+    const retryCount = 3;
+    const retrySpy = jest.spyOn(agent, "retryAction");
+    await agent.buyPackage("agent_fleet_compliance");
+    expect(retrySpy).toHaveBeenCalledTimes(retryCount);
+
+    // Restore original fetch
+    global.fetch = originalFetch;
+  });
+});
